@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tea Train</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game" aria-label="Tea Train game view"></canvas>
+    <div id="speed">
+      <div id="speed-state">Stopped</div>
+      <div id="speed-bar"><div id="speed-fill"></div></div>
+    </div>
+    <div id="keys">
+      <span><kbd>↑</kbd> Faster</span>
+      <span><kbd>↓</kbd> Brake, hold to reverse</span>
+      <span><kbd>F</kbd> Fullscreen</span>
+      <span><kbd>P</kbd> Fps</span>
+    </div>
+    <div id="stats" hidden></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

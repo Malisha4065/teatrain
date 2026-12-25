@@ -1,0 +1,113 @@
+# TEA TRAIN: plan
+
+A relaxing 3D browser game for PC. The player drives a small toy train through misty
+Sri Lankan hill country, picking up tea and passengers and delivering them along the line.
+The train stays on rails: the player controls only speed, braking and the whistle.
+No enemies, no crashes, no game over.
+
+## Status
+
+| Stage | What | State |
+|---|---|---|
+| 1 | Block train on a looping track, smooth speed, braking, reverse, follow camera | Built and tested, waiting for feedback |
+| 2 | Full level in plain shapes: 4 stations, loading, deliveries, stars, ending | Not started |
+| 3 | One finished sample area in Blender: train, tea estate station, nearby hills (style approval) | Not started |
+| 4 | Remaining models: other stations, bridge, tunnel, waterfall, houses, passengers | Not started |
+| 5 | Baked lighting, mist, waterfall movement, engine smoke, morning colors | Not started |
+| 6 | Sound: wheels, whistle, birds, water, calm music, mute button | Not started |
+| 7 | Start screen, short tutorial, ending screen, saved progress | Not started |
+| 8 | PC performance, then a build ready for itch.io | Not started |
+
+Work stops after each stage: explain how to test it, then wait for feedback.
+
+## Platform
+
+- PC first. Keyboard and mouse only, no touch controls.
+- Designed for a normal computer screen, with a fullscreen option.
+- 60 fps on an ordinary laptop without a gaming graphics card. This matters more than detail.
+- Graphics setting: Low, Medium and High.
+
+## Level 1 (about 5 minutes)
+
+- One looping single track with gentle hills and curves
+- 4 stations: tea estate, hill village, waterfall stop, main town
+- A stone arch bridge, a short tunnel and a waterfall
+- 6 deliveries: 3 of tea, 3 of passengers
+- Load or unload by stopping inside the marked platform area
+- Smooth stops earn up to 3 stars. A missed stop costs nothing: reverse slowly or go around again.
+- The level ends when all 6 deliveries are done
+
+## Look
+
+- A handmade miniature, like a model railway on a table
+- Early morning: soft golden light, cool blue shadows, layers of mist
+- Terraced tea bushes, tall thin trees, small tin-roofed houses
+- Red and cream train, an engine and 2 carriages, original design, no real railway logos
+- Passengers are simple rounded toy figures
+- If a `references/` folder is added, match the mood of its images without copying them
+  (none exists yet)
+
+## Controls
+
+| Key | Action |
+|---|---|
+| Up | Faster |
+| Down | Brake. Hold when stopped = reverse |
+| Space | Whistle (sound arrives in stage 6) |
+| C | Change camera: follow, side, wide (side and wide arrive in stage 2) |
+| F | Fullscreen |
+| P | Fps and triangle counter |
+
+## Triangle budget
+
+Visible triangles, as guides. 60 fps on an ordinary laptop matters more.
+
+| High | Medium | Low |
+|---|---|---|
+| 300,000 | 200,000 | 100,000 |
+
+Spend detail where the player looks: the train, stations and plants near the track.
+Use simpler versions of distant objects.
+
+## Technical rules
+
+- Three.js and Vite for the game. Blender Python scripts in background mode for all 3D models.
+- Blender scripts in `/blender`, models in `/public/models`, game code in `/src`.
+- The track is defined once, as a single curve, in `shared/track.json`. Rails, terrain, stations
+  and train movement all read it, in the game and in Blender, so they always line up.
+- Each carriage moves along the curve separately, so the train bends naturally.
+- Instancing for tea bushes, trees and railway sleepers.
+- High-quality baked lighting and textures, up to 4K for important areas on High.
+- Soft shadows, gentle glow and color grading on Medium and High.
+- Mist is for mood and depth, not only to hide scenery.
+- After each Blender script: render a preview, look at it, fix problems before showing it.
+- Export models as `.glb`.
+- Test the game and fix errors before calling a stage done.
+- Only sounds free for commercial use, with sources listed in `CREDITS.md`.
+- Ask before installing anything.
+- Save every working version in Git.
+
+## Tools checked (2026-12-25)
+
+- Blender 5.3.0 from Flatpak: background mode, Cycles render and `.glb` export all work.
+  Run scripts with:
+  `flatpak run org.blender.Blender --background --factory-startup --python blender/SCRIPT.py -- ARGS`
+- Blender finds no usable GPU here, so renders and bakes run on the processor. With 8 GB of
+  memory, 4K bakes are done one area at a time.
+- Node 22.14, npm 10.9, Git 2.34.
+
+## Decisions
+
+- 2026-12-25: 300,000 visible triangles is the maximum. This replaces the earlier 1 million figure.
+- 2026-12-25: Deliveries are given one at a time, with a single clear goal.
+- 2026-12-25: Three.js and Vite approved and installed inside this folder only.
+- Driving: the train keeps its speed when no key is pressed, so there is no need to hold Up.
+  Reverse only lasts while Down is held, and starts after a short pause at a standstill so that
+  braking for a platform never turns into reversing by accident.
+
+## Stage 1 results (2026-12-25)
+
+- Loop is 635 units long: 53 seconds a lap at top speed. Steepest hill 6.5%, tightest bend radius 20.5.
+- 60 fps at 1920x1080 in Chrome on Intel Iris Xe graphics, about 66,000 triangles with shadows.
+- Trees and ground are plain stand-ins until stage 3.
+- Run the game with `npm run dev`, the tests with `npm test`.

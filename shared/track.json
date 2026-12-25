@@ -1,0 +1,32 @@
+{
+  "about": "The single source of truth for the railway line. Closed uniform cubic B-spline through these [x, y, z] control points, y is up, in game units. Four control points in a row make an exactly straight piece, used for platforms. Distances along the line are measured in units from where the spline starts.",
+  "gauge": 1.5,
+  "startDistance": 42,
+  "points": [
+    [-45, 4.0, 60],
+    [-15, 4.0, 60],
+    [15, 4.0, 60],
+    [45, 4.0, 60],
+    [76, 4.8, 55],
+    [96, 6.4, 38],
+    [100, 8.0, 12],
+    [100, 8.6, -14],
+    [100, 8.6, -40],
+    [96, 9.2, -66],
+    [78, 10.4, -82],
+    [54, 11.2, -76],
+    [36, 11.2, -56],
+    [16, 10.6, -44],
+    [-8, 10.2, -44],
+    [-32, 10.2, -44],
+    [-54, 10.0, -58],
+    [-76, 9.4, -72],
+    [-98, 8.4, -62],
+    [-108, 7.4, -38],
+    [-108, 6.8, -12],
+    [-108, 6.8, 14],
+    [-106, 6.2, 40],
+    [-94, 5.2, 60],
+    [-72, 4.4, 64]
+  ]
+}
