@@ -12,11 +12,12 @@ import { createRailway, sleeperSpots } from './railway.js';
 import { createScatter } from './scatter.js';
 import { createSharpness } from './sharpness.js';
 import { createSkyLight, MIST, SUN_DIRECTION } from './sky.js';
-import { createBridge, createTunnel, createWater } from './landmarks.js';
+import { createLandmarks } from './landmarks.js';
 import { createStations } from './stations.js';
 import { createTrain } from './train.js';
 import { createCargo } from './cargo.js';
 import { createCameras } from './cameras.js';
+import { listenToMouse } from './look.js';
 import { createHud } from './hud.js';
 
 const canvas = document.getElementById('game');
@@ -64,12 +65,10 @@ const scatter = createScatter([
   { near: both('rock'), far: null, limit: 90, reach: 90, spots: verge.rocks },
 ]);
 scene.add(
-  createTerrain(track, ground, assets),
+  createTerrain(assets),
   scatter.object,
   createRailway(track, assets),
-  createBridge(track),
-  createTunnel(track),
-  createWater(track, ground),
+  createLandmarks(assets),
   stations.object,
   train.object,
   cargo.object,
@@ -77,7 +76,7 @@ scene.add(
 
 let drive;
 let level;
-const cameras = createCameras(track, ground, camera, scene.fog);
+const cameras = createCameras(track, ground, camera, scene.fog, stations.solid);
 function restart() {
   drive = createDrive(trackData.startDistance);
   level = createLevel(track, LEVEL_1);
@@ -94,6 +93,8 @@ const held = createInput({
     else document.documentElement.requestFullscreen().catch(() => {});
   },
 });
+
+listenToMouse(canvas, cameras.look);
 
 const sharpness = createSharpness(resize);
 function resize() {
@@ -143,9 +144,16 @@ function tick(dt, keys) {
   train.update(drive.distance);
   stations.update(level.target?.id, time);
   cargo.update(level, drive.distance, time);
-  cameras.update(drive.distance, dt);
+  cameras.update(drive.distance, dt, drive.speed);
 }
 
+// Hand every texture and shader to the graphics card now, so nothing stutters on the first lap.
+scene.traverse(({ material }) => {
+  for (const m of material ? [material].flat() : []) {
+    for (const value of Object.values(m)) if (value?.isTexture) renderer.initTexture(value);
+  }
+});
+await renderer.compileAsync(scene, camera);
 document.getElementById('loading').remove();
 let last = performance.now();
 renderer.setAnimationLoop((now) => {

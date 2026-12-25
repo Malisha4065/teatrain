@@ -1,6 +1,9 @@
 // Three cameras: follow (behind and above), side (level with the train) and wide (the whole table).
+// The mouse can turn and zoom each of them around the train (see look.js), and `solid` things such
+// as buildings never come between the two.
 import * as THREE from 'three';
 import { TRAIN_LENGTH } from './train.js';
+import { createLook } from './look.js';
 import { smoothstep } from './terrain.js';
 
 const LAG = 0.55; // seconds the cameras trail behind speed changes
@@ -13,7 +16,7 @@ export const CAMERAS = [
   { id: 'wide', name: 'Wide camera', fog: [240, 900], shadow: 380 },
 ];
 
-export function createCameras(track, ground, camera, fog) {
+export function createCameras(track, ground, camera, fog, solid = []) {
   const { tunnel } = track.data;
   const pose = { position: new THREE.Vector3(), look: new THREE.Vector3() };
   const from = { position: new THREE.Vector3(), look: new THREE.Vector3(), fog: [...CAMERAS[0].fog] };
@@ -22,6 +25,39 @@ export function createCameras(track, ground, camera, fog) {
   let blend = 1;
   let trailing = null;
   let sideHeight = null;
+  const look = createLook();
+  const pivot = new THREE.Vector3();
+  const arm = new THREE.Spherical();
+  const offset = new THREE.Vector3();
+
+  const ray = new THREE.Raycaster();
+
+  /** Swings the camera around the train, or around the middle of the view for the wide camera. */
+  function lookAround(id) {
+    if (look.amount < 0.001) return;
+    const middle = trailing - TRAIN_LENGTH / 2;
+    if (id === 'wide') pivot.copy(pose.look);
+    else beside(pivot, middle, 0, 2);
+    // Inside the tunnel there is only room behind the train.
+    const at = track.wrap(middle);
+    const free = id === 'follow' ? 1 - smoothstep(tunnel.start - 24, tunnel.start - 6, at) * smoothstep(tunnel.end + 26, tunnel.end + 8, at) : 1;
+    arm.setFromVector3(offset.subVectors(pose.position, pivot));
+    arm.radius *= 1 + (look.zoom - 1) * free;
+    arm.theta += look.yaw * free;
+    if (look.pitch * free) arm.phi = Math.min(1.53, Math.max(0.12, arm.phi - look.pitch * free));
+    pose.position.setFromSpherical(arm).add(pivot);
+    const floor = ground.sample(pose.position.x, pose.position.z, true).height + 1.3;
+    if (free > 0.5 && pose.position.y < floor) pose.position.y = floor;
+    if (id !== 'wide') {
+      // Stay on this side of any building between the train and the camera.
+      const reach = offset.subVectors(pose.position, pivot).length();
+      ray.set(pivot, offset.normalize());
+      ray.far = reach + 1;
+      const [hit] = ray.intersectObjects(solid, false);
+      if (hit) pose.position.copy(pivot).addScaledVector(offset, Math.max(4, hit.distance - 1));
+    }
+    pose.look.lerp(pivot, look.amount * free);
+  }
 
   /** A point beside and above the line. */
   function beside(out, distance, side, height) {
@@ -59,6 +95,7 @@ export function createCameras(track, ground, camera, fog) {
   };
 
   return {
+    look,
     get current() {
       return CAMERAS[mode];
     },
@@ -69,16 +106,20 @@ export function createCameras(track, ground, camera, fog) {
       mode = (mode + 1) % CAMERAS.length;
       blend = 0;
       sideHeight = null;
+      look.reset();
       return CAMERAS[mode];
     },
     reset() {
       trailing = null;
+      look.reset();
     },
-    update(distance, dt) {
+    update(distance, dt, speed = 0) {
       if (trailing === null) trailing = distance;
       trailing += (distance - trailing) * (1 - Math.exp(-dt / LAG));
       const { id, fog: range } = CAMERAS[mode];
       place[id](distance, dt);
+      look.update(dt, id !== 'wide' && Math.abs(speed) > 1);
+      lookAround(id);
 
       blend = Math.min(1, blend + dt / BLEND);
       const t = smoothstep(0, 1, blend);

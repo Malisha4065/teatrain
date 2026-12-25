@@ -15,9 +15,9 @@ export function frameAt(track, distance) {
 /**
  * Pulls a closed outline of [sideways, up] points along the line, over the whole loop or just
  * from `start` to `end` with closed ends. List the outline bottom, top, top, bottom going from
- * -side to +side and its faces point outwards.
+ * -side to +side and its faces point outwards. Without `caps` the ends stay open.
  */
-export function sweep(track, outline, spacing, start = null, end = null) {
+export function sweep(track, outline, spacing, start = null, end = null, caps = true) {
   const loop = start === null;
   const from = loop ? 0 : start;
   const span = loop ? track.length : end - start;
@@ -32,7 +32,7 @@ export function sweep(track, outline, spacing, start = null, end = null) {
   for (let r = 0; r < rings; r++) {
     const { position, side, up } = frameAt(track, from + (r / steps) * span);
     for (const [k, [s, u]] of outline.entries()) {
-      uvs.push(around[k], (r / steps) * span);
+      uvs.push(around[k], from + (r / steps) * span);
       vertices.push(
         position.x + side.x * s + up.x * u,
         position.y + side.y * s + up.y * u,
@@ -50,7 +50,7 @@ export function sweep(track, outline, spacing, start = null, end = null) {
       indices.push(a, c, b, b, c, d);
     }
   }
-  if (!loop) {
+  if (!loop && caps) {
     const last = steps * n;
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outline.map(([s, u]) => new THREE.Vector2(s, u)), [])) {
       indices.push(i, k, j, last + i, last + j, last + k);

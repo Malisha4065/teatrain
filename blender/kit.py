@@ -86,7 +86,7 @@ class Nodes:
 def make_material(name, r):
     """A procedural material from a recipe, ready to bake. See MATERIALS in the model scripts.
 
-    kind: paint, wood, tin, stone, plaster, leaf, metal
+    kind: paint, wood, tin, stone, rock, plaster, leaf, metal
     """
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
@@ -135,6 +135,18 @@ def make_material(name, r):
         joint = n.range(edge, 0.015, 0.07)
         col = n.mix(joint, tuple(c * 0.42 for c in color), col)
         height, bump = n.math("ADD", n.math("MULTIPLY", joint, 0.8), n.math("MULTIPLY", n.noise(rest, 12), 0.3)), 0.05
+    elif kind == "rock":  # natural rock: soft layers, cracks, and moss where rain settles
+        layers = n.noise(n.new("ShaderNodeVectorMath", {0: rest, 1: (0.5, 3.2, 0.5)}, operation="MULTIPLY").outputs[0], 1.1, 6, 0.65)
+        col = n.mix(n.range(layers, 0.36, 0.66), tuple(c * 0.62 for c in color), pale)
+        jitter = n.new("ShaderNodeTexNoise", {"Vector": rest, "Scale": 1.7, "Detail": 3.0}).outputs[1]
+        warped = n.new("ShaderNodeVectorMath", {0: rest, 1: n.new("ShaderNodeVectorMath", {0: jitter, 1: (0.7,) * 3}, operation="MULTIPLY").outputs[0]}, operation="ADD").outputs[0]
+        crack = n.range(n.new("ShaderNodeTexVoronoi", {"Vector": warped, "Scale": r.get("cells", 0.9)}, feature="DISTANCE_TO_EDGE").outputs[0], 0.0, 0.05)
+        col = n.mix(crack, tuple(c * 0.4 for c in color), col)
+        up = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeNewGeometry").outputs["Normal"]}).outputs[2]
+        moss = n.range(n.math("ADD", up, n.math("MULTIPLY", n.math("SUBTRACT", n.noise(rest, 2.2, 5), 0.5), 1.1)), 0.62, 0.95)
+        col = n.mix(n.math("MULTIPLY", moss, r.get("moss", 0.8)), col, n.mix(n.noise(rest, 7, 4), rgb("#5d7340"), rgb("#8c9a56")))
+        height = n.math("ADD", n.math("MULTIPLY", layers, 0.7), n.math("MULTIPLY", crack, 0.5))
+        bump = 0.12
     elif kind == "plaster":
         stain = n.noise(n.new("ShaderNodeVectorMath", {0: rest, 1: (1.6, 0.35, 1.6)}, operation="MULTIPLY").outputs[0], 1.4, 6, 0.65)
         col = n.mix(n.math("MULTIPLY", n.range(stain, 0.5, 0.75), 0.5), col, rgb("#9d8f75"))
@@ -152,7 +164,7 @@ def make_material(name, r):
     elif kind == "metal":
         bump = 0.002
 
-    wear = r.get("wear", 0.0 if kind in ("leaf", "stone") else 0.35)
+    wear = r.get("wear", 0.0 if kind in ("leaf", "stone", "rock") else 0.35)
     if wear:
         # Compare the real normal with a rounded one: they differ only along edges.
         rounded = n.new("ShaderNodeBevel", {0: 0.035}, samples=6).outputs[0]
@@ -287,6 +299,74 @@ class Model:
         bm.faces.new(rings[0][::-1])
         bm.faces.new(rings[1])
         self.add(bm, mat)
+
+    def capsule(self, mat, a, b, r=0.05, seg=10, r2=None, caps=3):
+        """A bar with round ends: arms, legs, handles."""
+        a, b = Vector(a), Vector(b)
+        r2 = r if r2 is None else r2
+        profile = [(r * math.sin(math.pi / 2 * i / caps), -r * math.cos(math.pi / 2 * i / caps)) for i in range(caps + 1)]
+        long = (b - a).length
+        profile += [(r2 * math.cos(math.pi / 2 * i / caps), long + r2 * math.sin(math.pi / 2 * i / caps)) for i in range(caps + 1)]
+        turn = (b - a).to_track_quat("Y", "Z").to_matrix().to_4x4()
+        self.stack.append(self.stack[-1] @ Matrix.Translation(a) @ turn)
+        self.lathe(mat, profile, seg=seg)
+        self.stack.pop()
+
+    def crag(self, mat, w, h, l, x=0, y=0, z=0, turn=0.0, seed=0, bevel=0.07, points=17):
+        """A chunky boulder with flat, softened faces, like carved plaster rock."""
+        import random
+
+        rnd = random.Random(seed)
+        bm = bmesh.new()
+        for _ in range(points):
+            d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))).normalized()
+            big = max(abs(d.x), abs(d.y), abs(d.z))
+            d = d.lerp(d / big, 0.62) * rnd.uniform(0.86, 1.05)  # between a ball and a block
+            bm.verts.new((d.x * w / 2, d.y * h / 2, d.z * l / 2))
+        hull = bmesh.ops.convex_hull(bm, input=bm.verts)
+        bmesh.ops.delete(bm, geom=[v for v in set(hull["geom_interior"] + hull["geom_unused"]) if isinstance(v, bmesh.types.BMVert)], context="VERTS")
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(14), verts=bm.verts, edges=bm.edges)
+        self._bevel(bm, bevel * min(w, h, l), 1, angle=18)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+        self.add(bm, mat, (x, y, z), (0, turn, 0))
+
+    def arcade(self, mat, columns, half, place):
+        """A thick wall standing on columns [(u, low, high), ...], open where low is raised.
+
+        place(u, y, w) gives the point; w runs from -half to half through the wall."""
+        bm = bmesh.new()
+        flip = (Vector(place(1, 0, 0)) - Vector(place(0, 0, 0))).cross(Vector(place(0, 1, 0)) - Vector(place(0, 0, 0))).dot(Vector(place(0, 0, 1)) - Vector(place(0, 0, 0))) < 0
+        v = [[bm.verts.new(place(u, y, w)) for w in (-half, half) for y in (low, high)] for u, low, high in columns]
+
+        def face(*corners):
+            corners = corners[::-1] if flip else corners
+            bm.faces.new(corners)
+
+        for i in range(len(v) - 1):
+            (al, ah, bl, bh), (cl, ch, dl, dh) = v[i], v[i + 1]  # a, c at the back; b, d at the front
+            if columns[i + 1][0] > columns[i][0]:
+                face(bl, dl, dh, bh)
+                face(cl, al, ah, ch)
+                face(ah, bh, dh, ch)
+            face(al, cl, dl, bl)
+        a, b = v[0], v[-1]
+        face(a[0], a[2], a[3], a[1])
+        face(b[2], b[0], b[1], b[3])
+        self.add(bm, mat)
+
+    def bent(self, way):
+        """with model.bent(way): shapes built inside are moved by way(Vector) -> Vector afterwards."""
+        model = self
+
+        class Bend:
+            def __enter__(self):
+                self.first = len(model.bm.verts)
+
+            def __exit__(self, *_):
+                for vert in list(model.bm.verts)[self.first :]:
+                    vert.co = way(vert.co)
+
+        return Bend()
 
     def tube(self, mat, points, r=0.03, seg=6):
         for a, b in zip(points, points[1:]):
@@ -616,13 +696,13 @@ def pixels(image):
     return data.reshape(-1, 4)
 
 
-def bake(obj, mats, size, ao_samples, ao_distance, ao_in_color):
+def bake(obj, mats, size, ao_samples, ao_distance, ao_in_color, color_only=False):
     """Returns the (color, normal, orm) images for an unwrapped object."""
     scene = bpy.context.scene
     world = bpy.data.worlds.new("bake")
     scene.world = world
     world.light_settings.distance = ao_distance
-    images = {k: bpy.data.images.new(f"{obj.name}_{k}", *[size // 2 if k == "ao" else size] * 2, is_data=(k != "color")) for k in ("color", "normal", "orm", "ao")}
+    images = {k: bpy.data.images.new(f"{obj.name}_{k}", *[size // 2 if k == "ao" else size] * 2, is_data=(k != "color")) for k in ("color", "normal", "orm", "ao") if not (color_only and k in ("normal", "orm"))}
     used = [m for m in obj.data.materials if m and "OUT" in m.node_tree.nodes]
     targets = [m.node_tree.nodes.new("ShaderNodeTexImage") for m in used]
 
@@ -641,8 +721,9 @@ def bake(obj, mats, size, ao_samples, ao_distance, ao_in_color):
         log("baked", image)
 
     run("EMIT", "color", 4, "BAKE_COLOR")
-    run("EMIT", "orm", 1, "BAKE_ORM")
-    run("NORMAL", "normal", 4, "SURFACE")
+    if not color_only:
+        run("EMIT", "orm", 1, "BAKE_ORM")
+        run("NORMAL", "normal", 4, "SURFACE")
     run("AO", "ao", ao_samples, "SURFACE")
 
     ao = pixels(images["ao"])[:, 0].reshape(size // 2, size // 2)
@@ -657,6 +738,11 @@ def bake(obj, mats, size, ao_samples, ao_distance, ao_in_color):
     color[:, 2] *= shade ** 0.88
     color[:, 3] = 1
     images["color"].pixels.foreach_set(color.ravel())
+    if color_only:
+        images["color"].update()
+        images["color"].pack()
+        bpy.data.images.remove(images["ao"])
+        return images["color"], None, None
     orm = pixels(images["orm"])
     orm[:, 0] = ao
     orm[:, 3] = 1

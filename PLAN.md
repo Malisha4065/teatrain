@@ -11,8 +11,8 @@ No enemies, no crashes, no game over.
 |---|---|---|
 | 1 | Block train on a looping track, smooth speed, braking, reverse, follow camera | Done |
 | 2 | Full level in plain shapes: 4 stations, loading, deliveries, stars, ending | Done |
-| 3 | One finished sample area in Blender: train, tea estate station, nearby hills (style approval) | Built and tested, waiting for style approval |
-| 4 | Remaining models: other stations, bridge, tunnel, waterfall, houses, passengers | Not started |
+| 3 | One finished sample area in Blender: train, tea estate station, nearby hills (style approval) | Done, style approved |
+| 4 | Remaining models: other stations, bridge, tunnel, waterfall, houses, passengers. Also mouse look | Built and tested, waiting for feedback |
 | 5 | Baked lighting, mist, waterfall movement, engine smoke, morning colors | Not started |
 | 6 | Sound: wheels, whistle, birds, water, calm music, mute button | Not started |
 | 7 | Start screen, short tutorial, ending screen, saved progress | Not started |
@@ -54,6 +54,7 @@ Work stops after each stage: explain how to test it, then wait for feedback.
 | Up | Faster |
 | Down | Brake. Hold when stopped = reverse |
 | Space | Whistle (sound arrives in stage 6) |
+| Mouse | Hold a button and drag to look around, scroll to zoom. The view drifts back once the train is driving |
 | C | Change camera: follow, side, wide |
 | F | Fullscreen |
 | P | Fps and triangle counter |
@@ -104,6 +105,8 @@ Use simpler versions of distant objects.
 - Driving: the train keeps its speed when no key is pressed, so there is no need to hold Up.
   Reverse only lasts while Down is held, and starts after a short pause at a standstill so that
   braking for a platform never turns into reversing by accident.
+- 2026-12-25: The stage 3 style is approved. All later models match it.
+- 2026-12-25: The player can look around and zoom with the mouse (`src/look.js`).
 
 ## Stage 1 results (2026-12-25)
 
@@ -151,4 +154,32 @@ Checked in Chrome at 1920x1080 on the development laptop (Intel Iris Xe, no gami
 - About 265,000 triangles in the busiest measured train view, inside the 300,000 maximum. The fps
   panel shows a higher number (up to about 410,000) because it also counts the shadow drawing.
 - 20 tests pass, and rails clear the ground everywhere.
+
+## Stage 4 results (2026-12-25)
+
+- Finished in Blender: Main Town with its clock tower, Hill Village, Waterfall Stop, five kinds of
+  house, bridge, tunnel, waterfall and stream, five toy passengers, and the ground of the whole board
+  with its wooden frame. No plain-shape stand-ins are left except the yellow station marker.
+- Scripts and outputs: `stations` (town, halts, houses), `landmarks`, `falls`, `people`, `ground`,
+  `far`. Shared building pieces are in `blender/pieces.py`.
+- Order: `npm run layout`, then any of `stations`, `estate`, `landmarks`, `falls`, `plants`, then
+  `ground`, which reads the others for contact shading. Run `far` again after changing a building,
+  the bridge, the tunnel or the falls.
+- Buildings and landmarks switch to simple shapes in the distance (`far.glb`). The rails and the
+  frame are built in pieces so that parts out of view are not drawn.
+- Mouse look works with all three cameras. The camera stays in front of tall buildings, above the
+  ground, and behind the train inside the tunnel.
+- All textures go to the graphics card while the loading screen shows, about 3 seconds locally.
+- The water already has its flow direction for stage 5, but does not move yet.
+
+Checked in Chrome at 1920x1080 on the development laptop (Intel Iris Xe, no gaming card):
+
+- Full level played through: 6 of 6 deliveries, ending and Play again work, no errors. 24 tests pass.
+- Most triangles in view: 283,923 follow, 220,560 side, 286,260 wide. The fps panel shows more
+  because it also counts the shadow drawing.
+- Nothing pokes into the train's path, and rails clear the ground everywhere.
+- Speed, measured with the processor at about 100 degrees after hours of baking: 57 to 60 fps when
+  parked, at 70 to 80% resolution, and 53 fps on average over the first delivery. In turns with
+  stage 3 on the same hot laptop, stage 4 took about 10% longer to draw on average, and about
+  27% longer by the waterfall. Measure again on a cool laptop. Tuning is stage 8.
 

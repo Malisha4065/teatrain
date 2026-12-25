@@ -1,7 +1,7 @@
 // The ground. Its height comes from the shared track data, so it always meets the line:
 // flat beside stations, cut away for the stream and raised into a hill over the tunnel.
 import * as THREE from 'three';
-import { addGrassDetail, copyPart } from './assets.js';
+import { addGrassDetail } from './assets.js';
 import { frameAt } from './frame.js';
 
 export const TABLE = { minX: -180, maxX: 161, minZ: -150, maxZ: 131, cell: 2.4, top: -3 };
@@ -10,13 +10,10 @@ const TUNNEL_HILL = 12;
 const TERRACE = 1.25; // height of each tea terrace behind the estate
 const PAD_DEPTH = { town: 26, estate: 11, waterfall: 7, village: 26 }; // flat ground behind platforms
 
-const NX = Math.round((TABLE.maxX - TABLE.minX) / TABLE.cell);
-const NZ = Math.round((TABLE.maxZ - TABLE.minZ) / TABLE.cell);
+export const NX = Math.round((TABLE.maxX - TABLE.minX) / TABLE.cell);
+export const NZ = Math.round((TABLE.maxZ - TABLE.minZ) / TABLE.cell);
 export const gridX = (i) => TABLE.minX + (i / NX) * (TABLE.maxX - TABLE.minX);
 export const gridZ = (j) => TABLE.minZ + (j / NZ) * (TABLE.maxZ - TABLE.minZ);
-/** The finished sample area around the estate, in grid steps. Blender models this part. */
-export const SAMPLE_AREA = { i0: 105, i1: NX, j0: 49, j1: 80 };
-
 export const smoothstep = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -41,6 +38,8 @@ export function createGround(track) {
   });
   const pond = water.at(-1);
   const fall = water[0];
+  // Below the falls the bank towards the line opens into a gentle bowl, so the platform has a view.
+  for (const p of water) p.open = smoothstep(27, 9, p.x - fall.x);
 
   const pads = stations.map(({ id, distance }) => {
     const { position: p, forward: f, side: s } = frameAt(track, distance);
@@ -120,7 +119,9 @@ export function createGround(track) {
 
     for (const p of water) {
       const d = Math.hypot(p.x - x, p.z - z);
-      if (d < 24) height = Math.min(height, p.y + Math.max(0, d - stream.halfWidth) * p.steep);
+      if (d >= 24) continue;
+      const open = p.open && p.open * smoothstep(0.05, 0.75, (z - p.z) / (d + 0.01));
+      height = Math.min(height, p.y + Math.max(0, d - stream.halfWidth) * (p.steep + (0.36 - p.steep) * open));
     }
     height = Math.min(height, pond.y + Math.max(0, Math.hypot(pond.x - x, pond.z - z) - 8) * 0.8);
     return { height, distance, along, across, terrace };
@@ -129,128 +130,27 @@ export function createGround(track) {
   return { sample, streamDistance, water, fall, pond, house, estateSpot };
 }
 
-const COLORS = { low: '#8b985c', high: '#6d8650', rock: '#8a7d69' };
-
-function finish(geometry, material) {
-  geometry.computeVertexNormals();
-  const { position, normal } = geometry.attributes;
-  const colors = new Float32Array(position.count * 3);
-  const [low, high, rock] = Object.values(COLORS).map((c) => new THREE.Color(c));
-  const color = new THREE.Color();
-  for (let i = 0; i < position.count; i++) {
-    color.lerpColors(low, high, smoothstep(4, 20, position.getY(i)));
-    color.lerp(rock, smoothstep(0.72, 0.5, normal.getY(i))).toArray(colors, i * 3);
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-export function createTerrain(track, ground, assets) {
+/** The board: hills, banks and wooden sides from Blender (blender/ground.py), and the table under it. */
+export function createTerrain(assets) {
   const group = new THREE.Group();
-  const { top } = TABLE;
-  const nx = NX;
-  const nz = NZ;
-  const { tunnel, stations } = track.data;
-  const material = addGrassDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), assets.textures);
-
-  // The finished area around the Tea Estate comes from Blender, already in place.
-  const sample = copyPart(assets, 'ground');
-  addGrassDetail(sample.children[0].material, assets.textures, {
-    area: new THREE.Vector4(gridX(SAMPLE_AREA.i0), gridZ(SAMPLE_AREA.j0), gridX(SAMPLE_AREA.i1), gridZ(SAMPLE_AREA.j1)),
-    low: new THREE.Color(COLORS.low),
-    high: new THREE.Color(COLORS.high),
-  });
-  const steps = copyPart(assets, 'steps');
-  for (const mesh of [...sample.children, ...steps.children]) mesh.castShadow = false; // baked in already
-  group.add(sample, steps);
-  const { i0, i1, j0, j1 } = SAMPLE_AREA;
-
-  const heights = [];
-  const vertices = [];
-  const replaced = []; // spots around the tunnel that the finer patches below cover instead
-  for (let j = 0; j <= nz; j++) {
-    for (let i = 0; i <= nx; i++) {
-      const x = gridX(i);
-      const z = gridZ(j);
-      const s = ground.sample(x, z);
-      heights.push(s.height);
-      vertices.push(x, s.height, z);
-      replaced.push(s.across < 10 && s.distance < 11 && s.along > tunnel.start - 5 && s.along < tunnel.end + 5);
+  const soil = new Set();
+  for (const [name, meshes] of Object.entries(assets.parts)) {
+    if (!/^(ground|hill|steps|board)/.test(name)) continue;
+    for (const { geometry, material } of meshes) {
+      if (/^(ground|hill)/.test(name)) soil.add(material);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.receiveShadow = true;
+      mesh.castShadow = name === 'hill'; // keeps the sun out of the tunnel; other shade is baked in
+      group.add(mesh);
     }
   }
-  const indices = [];
-  for (let j = 0; j < nz; j++) {
-    for (let i = 0; i < nx; i++) {
-      if (i >= i0 && i < i1 && j >= j0 && j < j1) continue;
-      const a = j * (nx + 1) + i;
-      const b = a + 1;
-      const c = a + nx + 1;
-      const d = c + 1;
-      if (replaced[a] || replaced[b] || replaced[c] || replaced[d]) continue;
-      indices.push(a, c, b, b, c, d);
-    }
+  for (const material of soil) {
+    addGrassDetail(material, assets.textures);
+    material.map.wrapS = material.map.wrapT = THREE.ClampToEdgeWrapping; // no seams between pieces
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-  geometry.setIndex(indices);
-  group.add(finish(geometry, material));
-
-  // The hill has a sharp step at each tunnel mouth, so it is built as three separate pieces.
-  const estate = stations.find((s) => s.id === 'estate').distance;
-  const edge = estate + track.pointAt(estate)[2] - gridZ(j0); // where the Blender ground stops
-  const patches = [
-    [Math.max(tunnel.start - 10, edge), tunnel.start, false],
-    [tunnel.start, tunnel.end, true],
-    [tunnel.end, tunnel.end + 10, false],
-  ];
-  for (const [from, to, overTunnel] of patches) {
-    const long = Math.ceil((to - from) / 1.2);
-    const wide = 26;
-    const points = [];
-    const faces = [];
-    for (let r = 0; r <= long; r++) {
-      const { position, side } = frameAt(track, from + (r / long) * (to - from));
-      for (let k = 0; k <= wide; k++) {
-        const s = -15 + (k / wide) * 30;
-        const x = position.x + side.x * s;
-        const z = position.z + side.z * s;
-        points.push(x, ground.sample(x, z, overTunnel).height + 0.01, z);
-        if (r < long && k < wide) {
-          const a = r * (wide + 1) + k;
-          faces.push(a, a + wide + 1, a + 1, a + 1, a + wide + 1, a + wide + 2);
-        }
-      }
-    }
-    const patch = new THREE.BufferGeometry();
-    patch.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    patch.setIndex(faces);
-    const mesh = finish(patch, material);
-    mesh.castShadow = overTunnel;
-    group.add(mesh);
-  }
-
-  // Straight sides down to a wooden table, like a model railway board.
-  const rim = [];
-  for (let i = 0; i <= nx; i++) rim.push(i);
-  for (let j = 1; j <= nz; j++) rim.push(j * (nx + 1) + nx);
-  for (let i = nx - 1; i >= 0; i--) rim.push(nz * (nx + 1) + i);
-  for (let j = nz - 1; j >= 0; j--) rim.push(j * (nx + 1));
-  const wall = [];
-  const wallFaces = [];
-  rim.forEach((v, i) => {
-    wall.push(vertices[v * 3], heights[v], vertices[v * 3 + 2], vertices[v * 3], top, vertices[v * 3 + 2]);
-    if (i < rim.length - 1) wallFaces.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
-  });
-  const side = new THREE.BufferGeometry();
-  side.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3));
-  side.setIndex(wallFaces);
-  side.computeVertexNormals();
-  group.add(new THREE.Mesh(side, new THREE.MeshLambertMaterial({ color: '#7d5b43', side: THREE.DoubleSide })));
 
   const table = new THREE.Mesh(
-    new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2).translate(0, top, 0),
+    new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2).translate(0, TABLE.top, 0),
     new THREE.MeshLambertMaterial({ color: '#957e6a' }),
   );
   group.add(table);

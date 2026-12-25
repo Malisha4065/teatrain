@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const MODELS = ['train', 'estate', 'plants', 'sleeper', 'ground'];
+const MODELS = ['train', 'estate', 'town', 'halts', 'houses', 'landmarks', 'falls', 'people', 'plants', 'sleeper', 'ground', 'far'];
+const FAR = 62; // from here on, buildings and landmarks use their simple shapes
 const TEXTURES = ['ballast_color', 'ballast_normal', 'grass_detail', 'grass_normal'];
 
 // Leaf sprays carry soft outward normals, so both sides must be lit the same way.
@@ -50,7 +51,7 @@ export async function loadAssets() {
       scene.updateMatrixWorld(true);
       scene.traverse((o) => {
         if (!o.isMesh) return;
-        prepare(o.material);
+        if (name !== 'far') prepare(o.material);
         const part = (o.parent !== scene && !o.parent.isMesh ? o.parent.name : o.name).replace(/_glass(_\d+)?$/, '').replace(/_\d+$/, '');
         (parts[part] ??= []).push(o);
       });
@@ -66,7 +67,10 @@ export async function loadAssets() {
   return { parts, textures };
 }
 
-/** A fresh copy of a part, sharing its geometry and materials. */
+/**
+ * A fresh copy of a part, sharing its geometry and materials. Parts with a simple version switch
+ * to it by themselves when the camera is far away.
+ */
 export function copyPart(assets, name) {
   const group = new THREE.Group();
   for (const source of assets.parts[name]) {
@@ -75,38 +79,40 @@ export function copyPart(assets, name) {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+  const simple = assets.parts[`${name}_far`]?.[0];
+  if (!simple || group.children.length > 1) return group;
+  const [near] = group.children;
+  const far = new THREE.Mesh(simple.geometry, near.material);
+  far.castShadow = far.receiveShadow = true;
+  // Distance is measured from the middle of the model, wherever its own origin is.
+  near.geometry.computeBoundingSphere();
+  const { center, radius } = near.geometry.boundingSphere;
+  const lod = new THREE.LOD();
+  lod.position.copy(center);
+  near.position.copy(center).negate();
+  far.position.copy(near.position);
+  lod.addLevel(near, 0);
+  lod.addLevel(far, FAR + radius * 0.5);
+  group.add(lod);
+  group.near = near;
   return group;
 }
 
 /**
  * Adds fine grass fibers to a ground material, tiled over the world and fading with distance.
- * `blend` softens the edge of the Blender ground into the plain ground around it:
- * { area: Vector4(minX, minZ, maxX, maxZ), low, high } with the plain ground's colors.
  */
-export function addGrassDetail(material, textures, blend = null) {
-  if (blend) material.defines = { ...material.defines, SOFT_EDGE: '' };
+export function addGrassDetail(material, textures) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = { value: textures.grass_detail };
     shader.uniforms.detailNormal = { value: textures.grass_normal };
-    if (blend) {
-      shader.uniforms.softArea = { value: blend.area };
-      shader.uniforms.softLow = { value: blend.low };
-      shader.uniforms.softHigh = { value: blend.high };
-    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;\nuniform sampler2D detailMap;\nuniform sampler2D detailNormal;\n#ifdef SOFT_EDGE\nuniform vec4 softArea;\nuniform vec3 softLow;\nuniform vec3 softHigh;\n#endif')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;\nuniform sampler2D detailMap;\nuniform sampler2D detailNormal;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        #ifdef SOFT_EDGE
-          float patchy = texture2D(detailMap, vGround.xz * 0.011).r + texture2D(detailMap, vGround.zx * 0.027).r - 1.0;
-          float inward = min(min(vGround.x - softArea.x, vGround.z - softArea.y), softArea.w - vGround.z);
-          vec3 plain = mix(softLow, softHigh, smoothstep(4.0, 20.0, vGround.y));
-          diffuseColor.rgb = mix(plain, diffuseColor.rgb, smoothstep(0.0, 13.0, inward + patchy * 8.0 * smoothstep(0.0, 4.0, inward)));
-        #endif
         float detailFade = smoothstep(110.0, 20.0, length(vViewPosition));
         float fibers = texture2D(detailMap, vGround.xz * 0.31).r * 0.65 + texture2D(detailMap, vGround.zx * 0.083).r * 0.35;
         diffuseColor.rgb *= mix(1.0, fibers * 2.0, 0.8 * detailFade);`,

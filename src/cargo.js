@@ -1,32 +1,14 @@
 // Tea chests and toy passengers: waiting, hopping aboard, and hopping off again.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const COUNT = 5;
 const WAIT_ROW = 2.7;
 const ARRIVE_ROW = 4.1;
-const COATS = ['#c4574a', '#4f7f8c', '#d9a441', '#7b8f57', '#9a6a8c'];
-const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-
-function painted(geometry, color) {
-  const g = geometry.index ? geometry.toNonIndexed() : geometry;
-  const c = new THREE.Color(color);
-  const colors = new Float32Array(g.attributes.position.count * 3);
-  for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
-  return g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-}
-
-function passenger(i) {
-  return mergeGeometries([
-    painted(new THREE.CapsuleGeometry(0.36, 0.62, 5, 12).translate(0, 0.67, 0), COATS[i]),
-    painted(new THREE.SphereGeometry(0.31, 14, 10).translate(0, 1.55, 0), '#a8734f'),
-    painted(new THREE.SphereGeometry(0.32, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.42).translate(0, 1.6, 0), '#2f2725'),
-  ]);
-}
+const PEOPLE = ['person_a', 'person_b', 'person_c', 'person_d', 'person_e'];
 
 export function createCargo(track, stations, train, assets) {
   const object = new THREE.Group();
-  const people = COATS.map((_, i) => passenger(i));
+  const people = PEOPLE.map((name) => assets.parts[name][0]);
   const [chest] = assets.parts.chest;
   // Two sets take turns, so the last delivery can stand about while the next one waits.
   const sets = [0, 1].map(() =>
@@ -44,8 +26,8 @@ export function createCargo(track, stations, train, assets) {
   function show(set, cargo, stationId, row, aboard, time) {
     const { platform } = stations.byId.get(stationId);
     set.forEach((mesh, i) => {
-      mesh.geometry = cargo === 'tea' ? chest.geometry : people[i];
-      mesh.material = cargo === 'tea' ? chest.material : material;
+      mesh.geometry = cargo === 'tea' ? chest.geometry : people[i].geometry;
+      mesh.material = cargo === 'tea' ? chest.material : people[i].material;
       platform.localToWorld(stand.set(row + (i % 2) * 0.35, 0, (i - (COUNT - 1) / 2) * 2.1));
       const t = THREE.MathUtils.clamp((aboard - i * 0.11) / 0.55, 0, 1);
       mesh.visible = t < 1;

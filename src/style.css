@@ -1,6 +1,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #cfdbe0; }
 body { font: 500 15px/1.4 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #fff6e6; user-select: none; }
-#game { display: block; width: 100vw; height: 100vh; }
+#game { display: block; width: 100vw; height: 100vh; cursor: grab; }
+#game:active { cursor: grabbing; }
 
 #speed, #keys, #stats, #job, #toast { position: fixed; background: rgb(46 40 36 / 0.72); border-radius: 10px; padding: 10px 14px; }
 #speed { left: 20px; bottom: 20px; width: 190px; }
