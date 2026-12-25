@@ -9,6 +9,13 @@
   </head>
   <body>
     <canvas id="game" aria-label="Tea Train game view"></canvas>
+    <section id="job" aria-live="polite">
+      <div id="job-count"></div>
+      <div id="job-goal"></div>
+      <div id="job-hint"></div>
+      <div id="job-load"><div id="job-load-fill"></div></div>
+    </section>
+    <div id="toast" role="status"></div>
     <div id="speed">
       <div id="speed-state">Stopped</div>
       <div id="speed-bar"><div id="speed-fill"></div></div>
@@ -16,8 +23,20 @@
     <div id="keys">
       <span><kbd>↑</kbd> Faster</span>
       <span><kbd>↓</kbd> Brake, hold to reverse</span>
+      <span><kbd>C</kbd> Camera</span>
       <span><kbd>F</kbd> Fullscreen</span>
       <span><kbd>P</kbd> Fps</span>
+    </div>
+    <div id="ending" hidden>
+      <div id="ending-card" role="dialog" aria-labelledby="ending-title">
+        <h1 id="ending-title">All delivered</h1>
+        <p id="ending-total"></p>
+        <ol id="ending-list"></ol>
+        <div id="ending-buttons">
+          <button id="again">Play again</button>
+          <button id="keep" class="quiet">Keep driving</button>
+        </div>
+      </div>
     </div>
     <div id="stats" hidden></div>
     <script type="module" src="/src/main.js"></script>

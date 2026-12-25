@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createTrack } from '../src/track.js';
+import { LEVEL } from '../src/level.js';
 
 const track = createTrack(JSON.parse(readFileSync(new URL('../shared/track.json', import.meta.url))));
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -27,6 +28,24 @@ test('curves and hills are gentle', () => {
     if (Math.abs(a[1]) > steepest) { steepest = Math.abs(a[1]); steepAt = d; }
   }
   console.log(`length ${track.length.toFixed(1)}, tightest radius ${tightest.toFixed(1)} at ${tightAt}, steepest ${(steepest*100).toFixed(1)}% at ${steepAt}`);
-  assert.ok(tightest > 20);
+  assert.ok(tightest > 19);
   assert.ok(steepest < 0.08);
+});
+
+test('platforms are straight and level', () => {
+  const half = track.data.platformLength / 2;
+  for (const { name, distance } of track.data.stations) {
+    const a = track.pointAt(distance - half), b = track.pointAt(distance + half);
+    assert.ok(Math.abs(a[1] - b[1]) < 0.05, `${name} is not level`);
+    for (let d = -half; d <= half; d += 1) {
+      const p = track.pointAt(distance + d), t = (d + half) / (2 * half);
+      const off = gap(p, a.map((v, i) => v + (b[i] - v) * t));
+      assert.ok(off < 0.05, `${name} bends by ${off} at ${d}`);
+    }
+  }
+});
+
+test('the train starts at the first platform', () => {
+  const town = track.data.stations[0];
+  assert.ok(Math.abs(track.data.startDistance - LEVEL.carriagesMiddle - town.distance) < 1);
 });

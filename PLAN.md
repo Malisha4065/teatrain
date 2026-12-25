@@ -9,8 +9,8 @@ No enemies, no crashes, no game over.
 
 | Stage | What | State |
 |---|---|---|
-| 1 | Block train on a looping track, smooth speed, braking, reverse, follow camera | Built and tested, waiting for feedback |
-| 2 | Full level in plain shapes: 4 stations, loading, deliveries, stars, ending | Not started |
+| 1 | Block train on a looping track, smooth speed, braking, reverse, follow camera | Done |
+| 2 | Full level in plain shapes: 4 stations, loading, deliveries, stars, ending | Built and tested, waiting for feedback |
 | 3 | One finished sample area in Blender: train, tea estate station, nearby hills (style approval) | Not started |
 | 4 | Remaining models: other stations, bridge, tunnel, waterfall, houses, passengers | Not started |
 | 5 | Baked lighting, mist, waterfall movement, engine smoke, morning colors | Not started |
@@ -54,7 +54,7 @@ Work stops after each stage: explain how to test it, then wait for feedback.
 | Up | Faster |
 | Down | Brake. Hold when stopped = reverse |
 | Space | Whistle (sound arrives in stage 6) |
-| C | Change camera: follow, side, wide (side and wide arrive in stage 2) |
+| C | Change camera: follow, side, wide |
 | F | Fullscreen |
 | P | Fps and triangle counter |
 
@@ -111,3 +111,17 @@ Use simpler versions of distant objects.
 - 60 fps at 1920x1080 in Chrome on Intel Iris Xe graphics, about 66,000 triangles with shadows.
 - Trees and ground are plain stand-ins until stage 3.
 - Run the game with `npm run dev`, the tests with `npm test`.
+
+## Stage 2 results (2026-12-25)
+
+- The loop is now 703 units long (59 seconds a lap at top speed), so that all four platforms are
+  straight and level. Order: Main Town, Tea Estate, tunnel, bridge, Waterfall Stop, Hill Village.
+- Station, tunnel, bridge and stream positions are in `shared/track.json` with the track curve.
+- The six deliveries are in `src/deliveries.js`. A careful run takes about 4.5 to 5 minutes, three laps.
+- Loading starts when both carriages stop beside the platform (6.5 units either way).
+- Stars come from the strongest braking on the stop that makes the delivery: gentle 3, firm 2, hard 1.
+  Missing a stop, reversing or going round again never costs a star.
+- Brakes start gently and get stronger the longer Down is held, so short presses give smoother stops.
+- 60 fps at 1920x1080 on Intel Iris Xe graphics. At most about 117,000 triangles, shadows included.
+- The wide camera makes about 640 draw calls. Merge the station pieces when the real models arrive.
+- All shapes, colors and light are stand-ins until stage 3.

@@ -4,7 +4,9 @@ export const DRIVE = {
   maxSpeed: 12, // units per second
   reverseSpeed: 3,
   acceleration: 1.7,
-  braking: 3.2,
+  brakingStart: 1.4, // a fresh press brakes gently...
+  brakingGrowth: 0.8, // ...and grows by this much every second the key is held...
+  brakingMax: 3.8, // ...up to this. Short presses therefore make smoother stops.
   softStopBelow: 1.6, // brakes ease off under this speed, so the train settles instead of jolting
   softStopBraking: 0.9,
   jerk: 4.5, // how quickly the push itself may change; this is what makes it feel heavy and smooth
@@ -14,7 +16,7 @@ export const DRIVE = {
 const STEP = 1 / 120;
 
 export function createDrive(distance = 0) {
-  return { distance, speed: 0, push: 0, stoppedFor: Infinity, leftover: 0 };
+  return { distance, speed: 0, push: 0, brakeHeld: 0, stoppedFor: Infinity, leftover: 0 };
 }
 
 function step(s, up, down) {
@@ -22,10 +24,11 @@ function step(s, up, down) {
   const wasMoving = Math.sign(s.speed);
   let target = 0; // speed we want
   let limit = 0; // strongest push allowed towards it
+  s.brakeHeld = down && s.speed > 0 ? s.brakeHeld + STEP : 0;
 
   if (s.speed > 0) {
     if (down) {
-      limit = s.speed < c.softStopBelow ? c.softStopBraking : c.braking;
+      limit = s.speed < c.softStopBelow ? c.softStopBraking : Math.min(c.brakingMax, c.brakingStart + c.brakingGrowth * s.brakeHeld);
     } else {
       target = up ? c.maxSpeed : s.speed;
       limit = c.acceleration;
