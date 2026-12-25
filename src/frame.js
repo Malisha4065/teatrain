@@ -25,10 +25,14 @@ export function sweep(track, outline, spacing, start = null, end = null) {
   const rings = loop ? steps : steps + 1;
   const n = outline.length;
   const vertices = [];
+  const uvs = [];
   const indices = [];
+  const around = [0];
+  for (let k = 1; k < n; k++) around.push(around[k - 1] + Math.hypot(outline[k][0] - outline[k - 1][0], outline[k][1] - outline[k - 1][1]));
   for (let r = 0; r < rings; r++) {
     const { position, side, up } = frameAt(track, from + (r / steps) * span);
-    for (const [s, u] of outline) {
+    for (const [k, [s, u]] of outline.entries()) {
+      uvs.push(around[k], (r / steps) * span);
       vertices.push(
         position.x + side.x * s + up.x * u,
         position.y + side.y * s + up.y * u,
@@ -54,6 +58,7 @@ export function sweep(track, outline, spacing, start = null, end = null) {
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); // in game units
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;

@@ -46,3 +46,5 @@ button { font: inherit; font-size: 16px; padding: 10px 20px; border: 2px solid #
 button.quiet { background: transparent; color: #a5382f; }
 button:hover { background: #8c2d25; border-color: #8c2d25; color: #fff6e6; }
 button:focus-visible { outline: 3px solid #e9b44c; outline-offset: 2px; }
+
+#loading { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: #cfdbe0; color: #3a302a; font-size: 20px; }

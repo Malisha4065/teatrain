@@ -6,8 +6,12 @@ import { createLevel } from './level.js';
 import { LEVEL_1 } from './deliveries.js';
 import { createInput } from './input.js';
 import { createGround, createTerrain } from './terrain.js';
-import { createTea, createTrees } from './plants.js';
-import { createRailway } from './railway.js';
+import { loadAssets } from './assets.js';
+import { teaSpots, treeSpots, vergeSpots } from './plants.js';
+import { createRailway, sleeperSpots } from './railway.js';
+import { createScatter } from './scatter.js';
+import { createSharpness } from './sharpness.js';
+import { createSkyLight, MIST, SUN_DIRECTION } from './sky.js';
 import { createBridge, createTunnel, createWater } from './landmarks.js';
 import { createStations } from './stations.js';
 import { createTrain } from './train.js';
@@ -18,33 +22,51 @@ import { createHud } from './hud.js';
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 
 const scene = new THREE.Scene();
-const MIST = '#cfdbe0';
 scene.background = new THREE.Color(MIST);
 scene.fog = new THREE.Fog(MIST, 80, 330);
 const camera = new THREE.PerspectiveCamera(48, 1, 1, 1000);
 
-// Early morning: warm low sun, cool blue fill.
-scene.add(new THREE.HemisphereLight('#c3d8ec', '#6f7a58', 1.7));
-const sun = new THREE.DirectionalLight('#ffd9a3', 3);
-const SUN_DIRECTION = new THREE.Vector3(-55, 48, 30).normalize();
+scene.environment = createSkyLight(renderer);
+scene.environmentIntensity = 0.75;
+scene.add(new THREE.HemisphereLight('#bcd3ee', '#6d6a4c', 0.55));
+const sun = new THREE.DirectionalLight('#ffd09a', 3.4);
 const SHADOW_PIXELS = 2048;
 sun.castShadow = true;
 sun.shadow.mapSize.set(SHADOW_PIXELS, SHADOW_PIXELS);
 scene.add(sun, sun.target);
 
+const assets = await loadAssets();
 const track = createTrack(trackData);
 const ground = createGround(track);
-const train = createTrain(track);
-const stations = createStations(track);
-const cargo = createCargo(track, stations, train);
+const train = createTrain(track, assets);
+const stations = createStations(track, ground, assets);
+const cargo = createCargo(track, stations, train, assets);
+
+const { parts } = assets;
+const both = (name) => [...parts[name]];
+const verge = vergeSpots(track, ground);
+const trees = treeSpots(track, ground);
+const scatter = createScatter([
+  ...['tree_a', 'tree_b', 'tree_c'].map((name, i) => ({
+    near: both(name), far: both(`${name}_far`), limit: 46, radius: 5, spots: trees.filter((_, k) => k % 3 === i),
+  })),
+  { near: both('tea'), far: both('tea_far'), limit: 34, spots: teaSpots(ground), shadows: false },
+  {
+    near: both('sleeper'),
+    far: [new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.2, 0.44).translate(0, -0.28, 0), new THREE.MeshStandardMaterial({ color: '#5d4433', roughness: 0.9 }))],
+    limit: 40, spots: sleeperSpots(track), shadows: false,
+  },
+  { near: both('tuft'), far: null, limit: 48, reach: 48, spots: verge.tufts, shadows: false },
+  { near: both('rock'), far: null, limit: 90, reach: 90, spots: verge.rocks },
+]);
 scene.add(
-  createTerrain(track, ground),
-  createTrees(track, ground),
-  createTea(track, ground),
-  createRailway(track),
+  createTerrain(track, ground, assets),
+  scatter.object,
+  createRailway(track, assets),
   createBridge(track),
   createTunnel(track),
   createWater(track, ground),
@@ -73,8 +95,9 @@ const held = createInput({
   },
 });
 
+const sharpness = createSharpness(resize);
 function resize() {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5) * sharpness.scale);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -123,13 +146,16 @@ function tick(dt, keys) {
   cameras.update(drive.distance, dt);
 }
 
+document.getElementById('loading').remove();
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const real = Math.max(0, (now - last) / 1000);
   last = now;
   tick(Math.min(real, 0.1), held); // after a pause (hidden tab) carry on gently instead of leaping
   updateSun();
+  scatter.update(camera, train.object.children[1].position);
   renderer.render(scene, camera);
+  sharpness.update(real);
   hud.update(level, drive, real);
 });
 

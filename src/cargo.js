@@ -24,22 +24,14 @@ function passenger(i) {
   ]);
 }
 
-function chest() {
-  return mergeGeometries([
-    painted(new THREE.BoxGeometry(1, 0.85, 1).translate(0, 0.43, 0), '#a9794f'),
-    painted(new THREE.BoxGeometry(1.08, 0.12, 1.08).translate(0, 0.9, 0), '#6d4a34'),
-    painted(new THREE.BoxGeometry(1.04, 0.3, 0.5).translate(0, 0.45, 0), '#6f9457'),
-  ]);
-}
-
-export function createCargo(track, stations, train) {
+export function createCargo(track, stations, train, assets) {
   const object = new THREE.Group();
   const people = COATS.map((_, i) => passenger(i));
-  const box = chest();
+  const [chest] = assets.parts.chest;
   // Two sets take turns, so the last delivery can stand about while the next one waits.
   const sets = [0, 1].map(() =>
     Array.from({ length: COUNT }, () => {
-      const mesh = new THREE.Mesh(box, material);
+      const mesh = new THREE.Mesh(chest.geometry, chest.material);
       mesh.castShadow = true;
       object.add(mesh);
       return mesh;
@@ -52,7 +44,8 @@ export function createCargo(track, stations, train) {
   function show(set, cargo, stationId, row, aboard, time) {
     const { platform } = stations.byId.get(stationId);
     set.forEach((mesh, i) => {
-      mesh.geometry = cargo === 'tea' ? box : people[i];
+      mesh.geometry = cargo === 'tea' ? chest.geometry : people[i];
+      mesh.material = cargo === 'tea' ? chest.material : material;
       platform.localToWorld(stand.set(row + (i % 2) * 0.35, 0, (i - (COUNT - 1) / 2) * 2.1));
       const t = THREE.MathUtils.clamp((aboard - i * 0.11) / 0.55, 0, 1);
       mesh.visible = t < 1;

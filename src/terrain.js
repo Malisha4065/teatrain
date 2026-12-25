@@ -1,12 +1,21 @@
 // The ground. Its height comes from the shared track data, so it always meets the line:
 // flat beside stations, cut away for the stream and raised into a hill over the tunnel.
 import * as THREE from 'three';
+import { addGrassDetail, copyPart } from './assets.js';
 import { frameAt } from './frame.js';
 
 export const TABLE = { minX: -180, maxX: 161, minZ: -150, maxZ: 131, cell: 2.4, top: -3 };
 const BELOW_LINE = 0.45; // ground sits this far under the track, leaving room for the ballast
 const TUNNEL_HILL = 12;
+const TERRACE = 1.25; // height of each tea terrace behind the estate
 const PAD_DEPTH = { town: 26, estate: 11, waterfall: 7, village: 26 }; // flat ground behind platforms
+
+const NX = Math.round((TABLE.maxX - TABLE.minX) / TABLE.cell);
+const NZ = Math.round((TABLE.maxZ - TABLE.minZ) / TABLE.cell);
+export const gridX = (i) => TABLE.minX + (i / NX) * (TABLE.maxX - TABLE.minX);
+export const gridZ = (j) => TABLE.minZ + (j / NZ) * (TABLE.maxZ - TABLE.minZ);
+/** The finished sample area around the estate, in grid steps. Blender models this part. */
+export const SAMPLE_AREA = { i0: 105, i1: NX, j0: 49, j1: 80 };
 
 export const smoothstep = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -37,6 +46,12 @@ export function createGround(track) {
     const { position: p, forward: f, side: s } = frameAt(track, distance);
     return { x: p.x, y: p.y, z: p.z, fx: f.x, fz: f.z, sx: s.x, sz: s.z, depth: PAD_DEPTH[id] };
   });
+
+  // The tea slope and a small house on it, measured from the estate platform:
+  // `a` runs along the line in the travel direction, `out` away from the track.
+  const estate = pads[stations.findIndex((s) => s.id === 'estate')];
+  const estateSpot = (a, out) => ({ x: estate.x + estate.fx * a - estate.sx * out, z: estate.z + estate.fz * a - estate.sz * out });
+  const house = { ...estateSpot(-29, 21), y: estate.y + 1.1 };
 
   function streamDistance(x, z) {
     let near = Infinity;
@@ -80,6 +95,23 @@ export function createGround(track) {
       height += (p.y - BELOW_LINE - height) * k;
     }
 
+    // Tea terraces: the slope is cut into steps with a bank between them.
+    let terrace = null;
+    {
+      const a = (x - estate.x) * estate.fx + (z - estate.z) * estate.fz;
+      const out = -((x - estate.x) * estate.sx + (z - estate.z) * estate.sz);
+      const slope = smoothstep(-52, -34, a) * smoothstep(34, 19, a) * smoothstep(12, 17, out);
+      if (slope > 0) {
+        height += slope * 7 * smoothstep(13, 52, out);
+        const level = (height - estate.y) / TERRACE;
+        const step = Math.floor(level);
+        height += (estate.y + TERRACE * (step + smoothstep(0.6, 0.94, level - step)) - height) * slope;
+        terrace = { level, slope };
+      }
+      const k = smoothstep(10.5, 4.8, Math.hypot(x - house.x, z - house.z));
+      height += (house.y - height) * k;
+    }
+
     const inside = Math.min(along - tunnel.start, tunnel.end - along);
     if (inside > -20) {
       height += TUNNEL_HILL * smoothstep(-16, 14, inside) * smoothstep(26, 3, across);
@@ -91,16 +123,15 @@ export function createGround(track) {
       if (d < 24) height = Math.min(height, p.y + Math.max(0, d - stream.halfWidth) * p.steep);
     }
     height = Math.min(height, pond.y + Math.max(0, Math.hypot(pond.x - x, pond.z - z) - 8) * 0.8);
-    return { height, distance, along, across };
+    return { height, distance, along, across, terrace };
   }
 
-  return { sample, streamDistance, water, fall, pond };
+  return { sample, streamDistance, water, fall, pond, house, estateSpot };
 }
 
-const COLORS = { low: '#93a474', high: '#6f8b6c', rock: '#8b8379' };
-const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+const COLORS = { low: '#8b985c', high: '#6d8650', rock: '#8a7d69' };
 
-function finish(geometry) {
+function finish(geometry, material) {
   geometry.computeVertexNormals();
   const { position, normal } = geometry.attributes;
   const colors = new Float32Array(position.count * 3);
@@ -116,20 +147,33 @@ function finish(geometry) {
   return mesh;
 }
 
-export function createTerrain(track, ground) {
+export function createTerrain(track, ground, assets) {
   const group = new THREE.Group();
-  const { minX, maxX, minZ, maxZ, cell, top } = TABLE;
-  const nx = Math.round((maxX - minX) / cell);
-  const nz = Math.round((maxZ - minZ) / cell);
-  const { tunnel } = track.data;
+  const { top } = TABLE;
+  const nx = NX;
+  const nz = NZ;
+  const { tunnel, stations } = track.data;
+  const material = addGrassDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), assets.textures);
+
+  // The finished area around the Tea Estate comes from Blender, already in place.
+  const sample = copyPart(assets, 'ground');
+  addGrassDetail(sample.children[0].material, assets.textures, {
+    area: new THREE.Vector4(gridX(SAMPLE_AREA.i0), gridZ(SAMPLE_AREA.j0), gridX(SAMPLE_AREA.i1), gridZ(SAMPLE_AREA.j1)),
+    low: new THREE.Color(COLORS.low),
+    high: new THREE.Color(COLORS.high),
+  });
+  const steps = copyPart(assets, 'steps');
+  for (const mesh of [...sample.children, ...steps.children]) mesh.castShadow = false; // baked in already
+  group.add(sample, steps);
+  const { i0, i1, j0, j1 } = SAMPLE_AREA;
 
   const heights = [];
   const vertices = [];
   const replaced = []; // spots around the tunnel that the finer patches below cover instead
   for (let j = 0; j <= nz; j++) {
     for (let i = 0; i <= nx; i++) {
-      const x = minX + (i / nx) * (maxX - minX);
-      const z = minZ + (j / nz) * (maxZ - minZ);
+      const x = gridX(i);
+      const z = gridZ(j);
       const s = ground.sample(x, z);
       heights.push(s.height);
       vertices.push(x, s.height, z);
@@ -139,6 +183,7 @@ export function createTerrain(track, ground) {
   const indices = [];
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
+      if (i >= i0 && i < i1 && j >= j0 && j < j1) continue;
       const a = j * (nx + 1) + i;
       const b = a + 1;
       const c = a + nx + 1;
@@ -150,11 +195,13 @@ export function createTerrain(track, ground) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setIndex(indices);
-  group.add(finish(geometry));
+  group.add(finish(geometry, material));
 
   // The hill has a sharp step at each tunnel mouth, so it is built as three separate pieces.
+  const estate = stations.find((s) => s.id === 'estate').distance;
+  const edge = estate + track.pointAt(estate)[2] - gridZ(j0); // where the Blender ground stops
   const patches = [
-    [tunnel.start - 10, tunnel.start, false],
+    [Math.max(tunnel.start - 10, edge), tunnel.start, false],
     [tunnel.start, tunnel.end, true],
     [tunnel.end, tunnel.end + 10, false],
   ];
@@ -179,7 +226,7 @@ export function createTerrain(track, ground) {
     const patch = new THREE.BufferGeometry();
     patch.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
     patch.setIndex(faces);
-    const mesh = finish(patch);
+    const mesh = finish(patch, material);
     mesh.castShadow = overTunnel;
     group.add(mesh);
   }
@@ -207,5 +254,8 @@ export function createTerrain(track, ground) {
     new THREE.MeshLambertMaterial({ color: '#957e6a' }),
   );
   group.add(table);
+  // Draw the ground after everything standing on it, so its hidden parts are skipped.
+  group.traverse((o) => (o.renderOrder = 1));
+  table.renderOrder = 2;
   return group;
 }

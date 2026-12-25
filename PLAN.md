@@ -10,8 +10,8 @@ No enemies, no crashes, no game over.
 | Stage | What | State |
 |---|---|---|
 | 1 | Block train on a looping track, smooth speed, braking, reverse, follow camera | Done |
-| 2 | Full level in plain shapes: 4 stations, loading, deliveries, stars, ending | Built and tested, waiting for feedback |
-| 3 | One finished sample area in Blender: train, tea estate station, nearby hills (style approval) | Not started |
+| 2 | Full level in plain shapes: 4 stations, loading, deliveries, stars, ending | Done |
+| 3 | One finished sample area in Blender: train, tea estate station, nearby hills (style approval) | Built and tested, waiting for style approval |
 | 4 | Remaining models: other stations, bridge, tunnel, waterfall, houses, passengers | Not started |
 | 5 | Baked lighting, mist, waterfall movement, engine smoke, morning colors | Not started |
 | 6 | Sound: wheels, whistle, birds, water, calm music, mute button | Not started |
@@ -91,7 +91,7 @@ Use simpler versions of distant objects.
 
 - Blender 5.3.0 from Flatpak: background mode, Cycles render and `.glb` export all work.
   Run scripts with:
-  `flatpak run org.blender.Blender --background --factory-startup --python blender/SCRIPT.py -- ARGS`
+  `blender/run.sh SCRIPT` (add `--fast` for a quick low-detail pass), for example `blender/run.sh train`
 - Blender finds no usable GPU here, so renders and bakes run on the processor. With 8 GB of
   memory, 4K bakes are done one area at a time.
 - Node 22.14, npm 10.9, Git 2.34.
@@ -125,3 +125,30 @@ Use simpler versions of distant objects.
 - 60 fps at 1920x1080 on Intel Iris Xe graphics. At most about 117,000 triangles, shadows included.
 - The wide camera makes about 640 draw calls. Merge the station pieces when the real models arrive.
 - All shapes, colors and light are stand-ins until stage 3.
+
+## Stage 3 results (2026-12-25)
+
+- Finished in Blender: the train, the Tea Estate (platform, shelter, factory, props, one small
+  tin-roofed house), the terraced hills around it, three kinds of tree, tea bushes, grass, rocks,
+  sleepers and track stones. Trees, grass, rocks and track are used around the whole loop.
+- Still stand-ins: the other three stations, bridge, tunnel, waterfall, passengers and the ground
+  outside the estate. Those are stage 4.
+- Scripts: `train`, `plants`, `trackbed`, `estate`, `ground`, sharing `blender/kit.py`. Each one
+  models, bakes its textures, renders previews to `.preview/` and exports to `public/models/`.
+- Order matters only for the ground: run `npm run layout` first (it writes the game's own track
+  and ground heights for Blender), then `estate` and `plants`, then `ground`.
+- Each model has 2K textures (1K for plants) for color, surface detail and contact shading.
+  4K versions and the graphics setting come with stages 5 and 8.
+- Nearby plants use detailed models and distant ones simple models (`src/scatter.js`).
+- If frames run late, the game lowers its drawing resolution a little by itself (`src/sharpness.js`).
+- Light is a first version. Mist layers, glow and color grading are stage 5.
+- All models and textures are our own work. The lettering uses Blender's built-in font.
+
+Checked in Chrome at 1920x1080 on the development laptop (Intel Iris Xe, no gaming card):
+
+- Full level played through: 6 of 6 deliveries, ending and Play again work, no errors.
+- 57 to 60 fps. Near the Tea Estate the game reaches this by drawing at 90% resolution.
+- About 265,000 triangles in the busiest measured train view, inside the 300,000 maximum. The fps
+  panel shows a higher number (up to about 410,000) because it also counts the shadow drawing.
+- 20 tests pass, and rails clear the ground everywhere.
+

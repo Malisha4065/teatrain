@@ -2,3 +2,5 @@ node_modules/
 dist/
 .preview/
 *.blend1
+blender/.cache/
+__pycache__/

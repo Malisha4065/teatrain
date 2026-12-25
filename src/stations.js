@@ -1,5 +1,6 @@
-// The four stations in plain shapes. Everything is placed from the station's distance on the line.
+// The four stations: the Tea Estate from Blender, the others in plain shapes for now. Everything is placed from the station's distance on the line.
 import * as THREE from 'three';
+import { copyPart } from './assets.js';
 import { frameAt, slab, sweep } from './frame.js';
 
 export const PLATFORM = { near: 1.55, far: 6.2, top: 0.75 };
@@ -88,15 +89,6 @@ const BUILD = {
       [26, -14, 0.1, { h: 4.2, w: 5 }], [27, -3, 0, { walls: wallOchre, h: 3.6, l: 8 }], [26, 8, 0, { walls: wallBlue, h: 4.4, top: tinGrey }], [27, 18, 0.2, {}],
     ].forEach(([x, z, r, o]) => house(land, x, z, r, o));
   },
-  estate(platform, land) {
-    // A long tea factory with rows of windows, and a small loading shelter.
-    box(land, wall, 5, 7.4, 20, 10.4, 0, 0);
-    roof(land, tinGrey, 6, 1.9, 21, 10.4, 7.4, 0);
-    for (let floor = 0; floor < 3; floor++) {
-      for (let i = -4; i <= 4; i++) box(land, window_, 0.12, 1.1, 1.2, 7.88, 0.9 + floor * 2.3, i * 2.1);
-    }
-    shelter(platform, 4, 0, 8, tin);
-  },
   waterfall(platform) {
     shelter(platform, 3.8, 7, 7, tin);
     for (let i = 0; i <= 13; i++) box(platform, wood, 0.16, 1.1, 0.16, 6, 0, -13 + i * 2);
@@ -110,7 +102,7 @@ const BUILD = {
   },
 };
 
-export function createStations(track) {
+export function createStations(track, ground, assets) {
   const object = new THREE.Group();
   const half = track.data.platformLength / 2;
   const marked = new THREE.MeshLambertMaterial({ color: '#e9b44c', emissive: '#e9b44c', emissiveIntensity: 0.35 });
@@ -120,7 +112,8 @@ export function createStations(track) {
     const { near, far, top } = PLATFORM;
     const from = distance - half;
     const to = distance + half;
-    object.add(shaded(new THREE.Mesh(sweep(track, slab(-far, -near, -0.6, top), 2, from, to), paving)));
+    const finished = id === 'estate'; // modelled in Blender; the others are stand-ins until stage 4
+    if (!finished) object.add(shaded(new THREE.Mesh(sweep(track, slab(-far, -near, -0.6, top), 2, from, to), paving)));
 
     // The marked stopping area: an edge stripe with a cross stripe at each end.
     const markings = new THREE.Group();
@@ -140,6 +133,15 @@ export function createStations(track) {
       return group;
     };
     const platform = place(top);
+    byId.set(id, { id, name, distance, platform, markings });
+    if (finished) {
+      place(0).add(copyPart(assets, 'platform'), copyPart(assets, 'factory'));
+      const house = copyPart(assets, 'house');
+      house.position.copy(ground.house);
+      house.rotation.y = platform.rotation.y + 0.12;
+      object.add(house);
+      continue;
+    }
     BUILD[id](platform, place(-0.5));
 
     // Name boards face the line, one near each end.
@@ -150,7 +152,6 @@ export function createStations(track) {
       sign.position.set(5.4, 2, z);
       platform.add(sign);
     }
-    byId.set(id, { id, name, distance, platform, markings });
   }
 
   // A floating arrow over the next stop.
